@@ -1,0 +1,11 @@
+
+{
+    "app": "npx ts-node bin/raid-log.ts",
+    "context": {
+      "appName": "Raid-Log",
+      "tags": {
+          "owner": "raid-log@ncino.com",
+          "uai": "UAI1234"
+      }
+    }
+}

@@ -1,0 +1,132 @@
+{
+  "name": "@ncino/raid-log",
+  "version": "0.0.1",
+  "engines": {
+    "node": ">=16.18.0"
+  },
+  "author": "ncino",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ncino/aws-onboarding-workshop"
+  },
+  "bin": {
+    "raid-log": "dist/bin/raid-log.js"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com/"
+  },
+  "scripts": {
+    "cdk:synth": "cdk synth Raid-Log-ApiStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=blue -c temporary=true",
+    "aws:deploy": "cdk deploy Raid-Log-IamStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=blue -c temporary=true --require-approval never",
+    "aws:deploy:dev": "cdk deploy Raid-Log-IamStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=blue -c temporary=true -c ecrTag=$(whoami | tr -d .) --require-approval never",
+    "aws:deploy:lambda:green": "cdk deploy Raid-Log-ApplicationStack-$(whoami | tr -d .)-green -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=green -c temporary=true --require-approval never",
+    "aws:deploy:lambda:blue": "cdk deploy Raid-Log-ApplicationStack-$(whoami | tr -d .)-blue -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=blue -c temporary=true --require-approval never",
+    "aws:deploy:pipeline": "cdk deploy Raid-Log-PipelineStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c envName=dev -c temporary=true --require-approval never",
+    "preaws:destroy": "./build/integration-test-cleanup.sh $(whoami | tr -d .) Raid-Log",
+    "aws:destroy": "npm run aws:destroy:iam; npm run aws:destroy:api; npm run aws:destroy:functions; npm run aws:destroy:base;",
+    "aws:destroy:api": "cdk destroy Raid-Log-ApiStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=blue -c temporary=true --force --require-approval never",
+    "aws:destroy:base": "cdk destroy Raid-Log-BaseStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=blue -c temporary=true --force --require-approval never",
+    "aws:destroy:functions": "cdk destroy Raid-Log-ApplicationStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=blue -c temporary=true --force --require-approval never",
+    "aws:destroy:iam": "cdk destroy Raid-Log-IamStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c deploymentStage=blue -c temporary=true --force --require-approval never",
+    "aws:destroy:pipeline": "cdk destroy Raid-Log-PipelineStack-$(whoami | tr -d .) -c devMode=true -c suffix=$(whoami | tr -d .) -c envName=dev --require-approval never",
+    "aws:export:metadata": "./build/export-app-metadata.sh $(whoami | tr -d .)",
+    "aws:export:swagger": "./build/export-swagger.sh $(whoami | tr -d .) blue",
+    "build": "tsc && npm run format",
+    "build:stacks": "tsc",
+    "format": "eslint . --fix --ext .js,.ts",
+    "lint": "eslint . --ext .js,.ts --quiet",
+    "test": "jest --colors",
+    "test:coverage": "jest --coverage",
+    "pretest:integration": "npm run aws:export:metadata && ./build/integration-test-setup.sh $(whoami | tr -d .) Raid-Log",
+    "test:integration": "jest --config jest.config.integration.js --env=node --colors --runInBand",
+    "posttest:integration": "./build/integration-test-cleanup.sh $(whoami | tr -d .) Raid-Log",
+    "pretest:on-demand": "npm run aws:export:metadata && ./build/integration-test-setup.sh $(whoami | tr -d .) Raid-Log",
+    "test:on-demand": "jest --config jest.config.on-demand.js --env=node",
+    "posttest:on-demand": "./build/integration-test-cleanup.sh $(whoami | tr -d .) Raid-Log",
+    "sam:newFunction": "npm run build:functions newFunction && sam local invoke newFunction --event ./src/lambda-functions/newFunction/src/event.json",
+    "semantic-release": "npx semantic-release",
+    "watch": "tsc -w"
+  },
+  "devDependencies": {
+    "@aws-cdk/assert": "^2.50.0",
+    "@babel/runtime": "^7.10.1",
+    "semantic-release": "^19.0.5",
+    "@semantic-release/changelog": "^6.0.1",
+    "@semantic-release/commit-analyzer": "^9.0.2",
+    "@semantic-release/exec": "^6.0.3",
+    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/github": "^8.0.6",
+    "@semantic-release/npm": "^9.0.1",
+    "@semantic-release/release-notes-generator": "10.0.3",
+    "@types/aws-lambda": "^8.10.107",
+    "@types/jest": "^29.0.0",
+    "@types/node": "^18.0.0",
+    "@typescript-eslint/eslint-plugin": "^5.0.0",
+    "@typescript-eslint/parser": "^5.0.0",
+    "aws-api-gateway-client": "^0.3.3",
+    "aws-cdk": "^2.50.0",
+    "eslint-config-prettier": "^8.0.0",
+    "eslint-plugin-import": "^2.20.2",
+    "eslint-plugin-node": "^11.1.0",
+    "eslint-plugin-prettier": "^4.0.0",
+    "eslint-plugin-promise": "^6.0.0",
+    "eslint-plugin-unused-imports": "^2.0.0",
+    "eslint": "^8.0.0",
+    "esbuild": "^0.18.3",
+    "jest-junit": "^14.0.0",
+    "jest": "^29.0.0",
+    "prettier": "^2.7.0",
+    "ts-jest": "^29.0.0",
+    "ts-node": "^10.0.0",
+    "typescript": "~4.8.4"
+  },
+  "dependencies": {
+    "@ncino/aws-cdk": "3.127.1",
+    "@ncino/aws-sdk": "3.85.0",
+    "aws-xray-sdk-core": "^3.3.2",
+    "source-map-support": "^0.5.16"
+  },
+  "release": {
+    "branches": [
+      "release",
+      {
+        "name": "next-major",
+        "channel": "channel-${name}",
+        "pre-release": true
+      },
+      "+([0-9])?(.{+([0-9]),x}).x"
+    ],
+    "plugins": [
+      [
+        "@semantic-release/commit-analyzer",
+        {
+          "preset": "angular"
+        }
+      ],
+      "@semantic-release/release-notes-generator",
+      [
+        "@semantic-release/changelog",
+        {
+          "changelogTitle": "# Changelog",
+          "changelogFile": "docs/CHANGELOG.md"
+        }
+      ],
+      "@semantic-release/npm",
+      [
+        "@semantic-release/git",
+        {
+          "assets": [
+            "docs/CHANGELOG.md"
+          ]
+        }
+      ],
+      "@semantic-release/github",
+      [
+        "@semantic-release/exec",
+        {
+          "publishCmd": "$DEVOPS_SCRIPTS_PATH/push-s3-artifact.sh aws-onboarding-workshop $GIT_BRANCH $COMMIT_SHA1 ${nextRelease.version}"
+        }
+      ]
+    ]
+  }
+}

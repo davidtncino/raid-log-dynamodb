@@ -1,0 +1,126 @@
+name: Deploy Infrastructure
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-1
+  NODE_VERSION: '22'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@ncino'
+
+      - name: Configure npm for GitHub Packages
+        run: |
+          echo "@ncino:registry=https://npm.pkg.github.com" >> ~/.npmrc
+          echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" >> ~/.npmrc
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Synthesize CDK
+        run: npx cdk synth
+
+      - name: Deploy Base and IAM stacks
+        run: |
+          npx cdk deploy Raid-Log-BaseStack-${{ github.run_number }} \
+            -c devMode=false \
+            -c suffix=${{ github.run_number }} \
+            -c deploymentStage=blue \
+            --require-approval never
+          
+          npx cdk deploy Raid-Log-IamStack-${{ github.run_number }} \
+            -c devMode=false \
+            -c suffix=${{ github.run_number }} \
+            -c deploymentStage=blue \
+            --require-approval never
+
+      - name: Deploy Application stack (without resource policy)
+        run: |
+          # Deploy without resource policy to avoid circular dependency
+          # We'll add the resource policy in the next step
+          npx cdk deploy Raid-Log-ApplicationStack-${{ github.run_number }}-blue \
+            -c devMode=false \
+            -c suffix=${{ github.run_number }} \
+            -c deploymentStage=blue \
+            --require-approval never
+
+      - name: Add DynamoDB resource policy
+        run: |
+          # Get stack outputs
+          TABLE_NAME=$(aws cloudformation describe-stacks \
+            --stack-name Raid-Log-ApplicationStack-${{ github.run_number }}-blue \
+            --query 'Stacks[0].Outputs[?OutputKey==`RaidLogTableName`].OutputValue' \
+            --output text)
+          
+          ROLE_ARN=$(aws cloudformation describe-stacks \
+            --stack-name Raid-Log-ApplicationStack-${{ github.run_number }}-blue \
+            --query 'Stacks[0].Outputs[?OutputKey==`RaidLogAccessRoleArn`].OutputValue' \
+            --output text)
+          
+          TABLE_ARN="arn:aws:dynamodb:${{ env.AWS_REGION }}:${{ secrets.AWS_ACCOUNT_ID }}:table/$TABLE_NAME"
+          
+          # Add resource policy to restrict access to only the IAM role
+          aws dynamodb put-resource-policy \
+            --resource-arn "$TABLE_ARN" \
+            --policy "{
+              \"Version\": \"2012-10-17\",
+              \"Statement\": [{
+                \"Sid\": \"AllowOnlyRaidLogAccessRole\",
+                \"Effect\": \"Allow\",
+                \"Principal\": {
+                  \"AWS\": \"$ROLE_ARN\"
+                },
+                \"Action\": [
+                  \"dynamodb:GetItem\",
+                  \"dynamodb:PutItem\",
+                  \"dynamodb:UpdateItem\",
+                  \"dynamodb:DeleteItem\",
+                  \"dynamodb:Query\",
+                  \"dynamodb:Scan\",
+                  \"dynamodb:BatchGetItem\",
+                  \"dynamodb:BatchWriteItem\",
+                  \"dynamodb:DescribeTable\",
+                  \"dynamodb:DescribeTimeToLive\",
+                  \"dynamodb:ListTagsOfResource\"
+                ],
+                \"Resource\": [
+                  \"$TABLE_ARN\",
+                  \"$TABLE_ARN/index/*\"
+                ]
+              }]
+            }"
+          
+          echo "✅ Resource policy added successfully"
+
